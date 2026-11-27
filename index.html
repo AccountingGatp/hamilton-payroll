@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Reconciling Hamilton payroll and preparing ResMan invoice drafts.">
+<title>Hamilton Payroll</title>
+</head>
+<body>
+<header class="top"><div class="shell"><strong>GATP Solutions</strong></div></header>
+<main class="shell">
+  <div class="intro">
+    <h1>Hamilton Payroll</h1>
+    <p>Reconcile Gusto payroll to the Hamilton allocation workbook and prepare invoice drafts by property.</p>
+  </div>
+  <form id="form">
+    <section class="panel" aria-labelledby="inputs-title">
+      <div class="section-head"><div><h2 id="inputs-title">Payroll sources</h2><p>Files are processed in your browser.</p></div></div>
+      <div class="input-grid">
+        <label>Payroll Working workbook (.xlsx)<input type="file" id="working" accept=".xlsx" required></label>
+        <label>Gusto Payroll Journal (.pdf)<input type="file" id="gusto" accept=".pdf" required></label>
+        <label>Pay-period worksheet<select id="sheet" required disabled><option value="">Select the workbook first</option></select></label>
+        <label>Invoice vendor<input id="vendor" value="JMB Management LLC" required></label>
+      </div>
+      <details>
+        <summary>Contractor payment and reference files</summary>
+        <div class="input-grid">
+          <label>Contractor payment (.pdf)<input type="file" id="contractor" accept=".pdf"></label>
+          <label>Contractor property code<input id="property" placeholder="e.g. PFA"></label>
+          <label>Contractor memo<input id="memo" placeholder="Defaults to payee when available"></label>
+          <label>InvoicePrint reference (.pdf)<input type="file" id="invoices" accept=".pdf"></label>
+          <label>Journal entry references (.pdf)<input type="file" id="journals" accept=".pdf" multiple></label>
+        </div>
+      </details>
+      <button id="run" disabled>Reconcile payroll</button>
+      <p id="status" role="status"></p>
+    </section>
+  </form>
+  <section class="panel" id="result" hidden aria-labelledby="summary-title">
+    <div class="section-head">
+      <div><h2 id="summary-title">Payroll reconciliation</h2><p id="period"></p></div>
+      <button id="download" type="button" class="secondary">Download draft invoice CSV</button>
+    </div>
+    <div class="stats" id="metrics"></div>
+    <ul id="issues" class="notices"></ul>
+    <h2>Property invoice drafts</h2>
+    <div class="table-wrap" id="table"></div>
+    <div id="refs" hidden><h2>Journal entry references</h2><p>Journal dates and balances are shown for reference.</p><ul id="references"></ul></div>
+  </section>
+</main>
+<script type="module" src="/src/app.js"></script>
+</body>
+</html>
