@@ -123,7 +123,7 @@ export function readWorking(sheet) {
   const output = [...lines.filter(line=>line.account!=='67465'),...combined.values()]
   if (output.some(line => line.amount < 0)) issues.push('Negative allocations require review before creating invoice lines.')
   if (output.some(line => /\//.test(line.property))) issues.push('An active combined property heading requires a specific property code before export.')
-  return {payDate,checkTotal,totalTax,lines:output,issues}
+  return {payDate,description:clean(pay),checkTotal,totalTax,lines:output,issues}
 }
 
 const amountFrom = values => {
@@ -207,6 +207,8 @@ export function reconcile(working, gusto, contractors, prints, options) {
   if (working.payDate !== gusto.payDate) issues.push('The workbook and Gusto pay dates differ.')
   if (working.checkTotal !== gusto.net) issues.push('The workbook check subtotal differs from Gusto net pay.')
   if (sum(working.lines) !== gusto.employerCost) issues.push('The allocation total differs from Gusto employer cost.')
+  if (!working.lines.length) issues.push('No employee payroll allocations were found.')
+  const employeeIssues = [...issues]
   const groups = new Map()
   for (const line of working.lines) {
     if (!groups.has(line.property)) groups.set(line.property, {type:'Employee payroll',property:line.property,lines:[]})
@@ -242,16 +244,5 @@ export function reconcile(working, gusto, contractors, prints, options) {
     return {...draft,total,reference:matches.length===1 ? 'Matches page '+matches[0].page : '—'}
   })
   if (available.size) issues.push(available.size + ' InvoicePrint page(s) did not match any draft.')
-  return {drafts:checks,issues}
-}
-
-export function draftRows(drafts, payDate, vendor) {
-  let contractorNumber = 0
-  return drafts.flatMap(({property,type,lines}) => {
-    const suffix = type === 'Contractor payment' ? 'Contractor-' + (++contractorNumber) : 'Payroll'
-    const reference = [payDate, property, suffix].join('-')
-    return lines.map(line => [
-      payDate,vendor,property,reference,type,line.account,'20000',line.memo,(line.amount/100).toFixed(2),line.source
-    ])
-  })
+  return {drafts:checks,issues,employeeIssues}
 }

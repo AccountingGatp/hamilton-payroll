@@ -1,7 +1,8 @@
 import './style.css'
-import Papa from 'papaparse'
 import { workbook, visibleWorksheets, pdf } from './files.js'
-import { workingHeader, readWorking, readGusto, readContractor, readInvoicePrint, readJournal, reconcile, format, sum, draftRows } from './payroll.js'
+import { workingHeader, readWorking, readGusto, readContractor, readInvoicePrint, readJournal, reconcile, format, sum } from './payroll.js'
+
+import { invoiceProperties, invoiceSheets, journalSheet, spreadsheetFile } from './resman.js'
 
 const $ = id => document.getElementById(id)
 const firstFile = id => $(id).files[0]
@@ -20,7 +21,8 @@ function cell(tag, text, scope) {
 function invalidate() {
   version++
   $('result').hidden = true
-  $('download').onclick = null
+  $('downloads').replaceChildren()
+  $('export-status').textContent = ''
   $('status').textContent = ''
   $('run').disabled = !book || !$('sheet').value || !firstFile('gusto')
 }
@@ -112,16 +114,45 @@ function makeTable(drafts) {
   return table
 }
 
-function download(drafts,payDate,vendor) {
-  const rows = draftRows(drafts,payDate,vendor)
-  const headings = ['Invoice date','Vendor','Property','Draft reference','Type','GL debit','GL credit','Description','Amount','Source']
-  const csv = Papa.unparse([headings,...rows],{escapeFormulae:true})
-  const url = URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'Hamilton-payroll-drafts-'+payDate+'.csv'
-  link.click()
-  setTimeout(()=>URL.revokeObjectURL(url),1000)
+function addDownload(label, sheet) {
+  const button = cell('button',label)
+  button.type = 'button'
+  button.className = 'secondary'
+  button.addEventListener('click', async () => {
+    button.disabled = true
+    const exportVersion = version
+    $('export-status').textContent = ''
+    try {
+      const buffer = await spreadsheetFile(sheet)
+      if (exportVersion !== version) return
+      const url = URL.createObjectURL(new Blob([buffer], {
+        type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = sheet.filename
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url),1000)
+    } catch (error) {
+      if (exportVersion === version) $('export-status').textContent = 'Could not create the workbook. ' + error.message
+    } finally {
+      button.disabled = false
+    }
+  })
+  $('downloads').append(button)
+}
+
+function showJournal(sheet) {
+  const table = document.createElement('table')
+  table.createTHead().insertRow().append(...['GL account','Description','Debit','Credit']
+    .map(label => cell('th',label,'col')))
+  const body = table.createTBody()
+  for (const [,gl,description,debit,credit] of sheet.rows) {
+    body.insertRow().append(...[gl,description,debit === null ? '' : format(Math.round(debit*100)),
+      credit === null ? '' : format(Math.round(credit*100))].map(value => cell('td',value)))
+  }
+  $('journal-table').replaceChildren(table)
+  $('journal-preview').hidden = false
 }
 
 $('form').addEventListener('submit',async event=>{
@@ -136,6 +167,8 @@ $('form').addEventListener('submit',async event=>{
     const invoiceFile = firstFile('invoices')
     const journalFiles = [...$('journals').files]
     const options = {vendor:$('vendor').value.trim()}
+    const basis = $('basis').value
+    const accountingBook = $('book').value
     const [gusto,contractors,prints,journals] = await Promise.all([
       pdf(firstFile('gusto')).then(readGusto),
       Promise.all(contractorInputs.map(readReceipt)),
@@ -146,7 +179,28 @@ $('form').addEventListener('submit',async event=>{
       }))
     ])
     if (runVersion!==version) return
-    const {drafts,issues} = reconcile(working,gusto,contractors,prints,options)
+    const {drafts,issues,employeeIssues} = reconcile(working,gusto,contractors,prints,options)
+    const unmapped = [...new Set(drafts.map(draft => draft.property)
+      .filter(property => property && !invoiceProperties.includes(property)))]
+    if (unmapped.length) issues.push('No ResMan invoice export is configured for ' + unmapped.join(', ') + '.')
+    if (!issues.length) {
+      for (const sheet of invoiceSheets(drafts,gusto,options.vendor,working.description)) {
+        addDownload('Download ' + sheet.filename.split('-')[1] + ' invoices',sheet)
+      }
+    }
+    $('journal-preview').hidden = true
+    if (!employeeIssues.length) {
+      if (!basis) issues.push('Select Cash or Accrual and reconcile again to export the JMB 0801 journal entry.')
+      else {
+        try {
+          const sheet = journalSheet(gusto,basis,accountingBook)
+          showJournal(sheet)
+          addDownload('Download JMB 0801 journal entry',sheet)
+        } catch (error) {
+          issues.push(error.message)
+        }
+      }
+    }
     $('result').hidden = false
     $('period').textContent = 'Gusto pay date '+gusto.payDate+' · '+$('sheet').selectedOptions[0].text
     $('metrics').replaceChildren(...[
@@ -164,9 +218,7 @@ $('form').addEventListener('submit',async event=>{
     $('references').replaceChildren(...journals.map(item=>cell('li',item.file+' · '+(item.error ||
       [item.date,format(item.debit)+' debit',format(item.credit)+' credit',item.debit===item.credit?'Balanced':'Out of balance',
         item.date===gusto.payDate?'Reference only':'Different date · reference only'].join(' · ')))))
-    $('download').disabled = Boolean(issues.length)
-    if (!issues.length) $('download').onclick = ()=>download(drafts,gusto.payDate,options.vendor)
-    $('status').textContent = issues.length ? 'Review the differences below before exporting.' : 'Payroll reconciled.'
+    $('status').textContent = issues.length ? 'Review the notes below for any pending exports.' : 'Payroll reconciled.'
   } catch (error) {
     if (runVersion===version) $('status').textContent = error.message
   } finally {

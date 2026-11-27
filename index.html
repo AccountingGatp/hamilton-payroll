@@ -15,16 +15,16 @@
   </div>
   <ol class="sop-steps">
     <li><strong>Prepare the pay-period files.</strong> Update, recalculate, and save the Payroll Working workbook in Excel. Download the Gusto Payroll Journal PDF for the same pay period.</li>
-    <li><strong>Upload and confirm the worksheet.</strong> Select the workbook and journal. Choose the pay-period worksheet that matches the Gusto report and confirm the invoice vendor.</li>
+    <li><strong>Upload and confirm the worksheet.</strong> Select the workbook and journal. Choose the pay-period worksheet that matches the Gusto report and confirm the invoice vendor. Choose Cash or Accrual for JMB 0801 and enter the accounting book if required.</li>
     <li><strong>Add supporting PDFs if available.</strong> Add contractor payment receipts and select a property code for each one. You can add a ResMan InvoicePrint PDF to compare property totals and journal entry PDFs to review dates and balances.</li>
     <li><strong>Reconcile and review.</strong> Select Reconcile payroll. Compare Gusto totals with workbook allocations, review the property invoice drafts, and investigate any differences or flagged receipts.</li>
-    <li><strong>Save the invoice drafts.</strong> Select Download draft invoice CSV after resolving any blocking items. Review the drafts before entering invoices in ResMan.</li>
+    <li><strong>Download the ResMan Excel files.</strong> Use the JMB 0801 journal workbook in the JMBGroup property. Use the separate PFA and CON invoice workbooks for their respective bills. Check the dates, accounts and amounts in ResMan before posting.</li>
   </ol>
 </dialog>
 <main class="shell">
   <div class="intro">
     <h1>Hamilton Payroll</h1>
-    <p>Reconcile Gusto payroll to the Hamilton allocation workbook and prepare invoice drafts by property.</p>
+    <p>Reconcile Gusto payroll to the Hamilton allocation workbook and prepare the JMB 0801 journal entry and PFA and CON invoices.</p>
   </div>
   <form id="form">
     <section class="panel" aria-labelledby="inputs-title">
@@ -38,6 +38,12 @@
           <p id="sheet-help" role="status">Upload the Payroll Working Excel file to list its tabs.</p>
         </div>
         <label>Invoice vendor<input id="vendor" value="JMB Management LLC" required></label>
+      </div>
+      <div class="input-grid">
+        <label>JMB 0801 accounting basis
+          <select id="basis"><option value="">Select Cash or Accrual</option><option>Cash</option><option>Accrual</option></select>
+        </label>
+        <label>Accounting book (if required)<input id="book" placeholder="ResMan accounting book"></label>
       </div>
       <details>
         <summary>Contractor payment and reference files</summary>
@@ -55,10 +61,16 @@
   <section class="panel" id="result" hidden aria-labelledby="summary-title">
     <div class="section-head">
       <div><h2 id="summary-title">Payroll reconciliation</h2><p id="period"></p></div>
-      <button id="download" type="button" class="secondary">Download draft invoice CSV</button>
+      <div id="downloads" class="downloads"></div>
     </div>
     <div class="stats" id="metrics"></div>
     <ul id="issues" class="notices"></ul>
+    <p id="export-status" role="status"></p>
+    <div id="journal-preview" hidden>
+      <h2>JMB 0801 journal entry</h2>
+      <p>Use the JMBGroup property in ResMan. The journal template has no property column.</p>
+      <div class="table-wrap" id="journal-table"></div>
+    </div>
     <h2>Property invoice drafts</h2>
     <div class="table-wrap" id="table"></div>
     <div id="refs" hidden><h2>Journal entry references</h2><p>Journal dates and balances are shown for reference.</p><ul id="references"></ul></div>

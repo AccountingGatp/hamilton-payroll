@@ -113,6 +113,10 @@ form details {padding:10px 0;border-top:1px solid var(--border);margin:0 0 12px;
 #contractor-fields legend { overflow-wrap: anywhere; font-size: .9rem; }
 #contractor-fields label { display: grid; gap: 4px; font-size: .85rem; }
 
+.downloads {display:flex;flex-wrap:wrap;gap:8px;}
+#journal-preview {margin:16px 0 20px;}
+#journal-preview .table-wrap {margin-top:8px;}
+
 .top .shell { display: flex; align-items: center; gap: 12px; }
 
 button.sop-trigger { margin-inline-start: auto; white-space: nowrap; }

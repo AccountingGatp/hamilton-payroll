@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import ExcelJS from 'exceljs'
-import {readWorking, readGusto, readContractor, readJournal, reconcile, sum, draftRows} from '../src/payroll.js'
+import {readWorking, readGusto, readContractor, readJournal, reconcile, sum} from '../src/payroll.js'
 import {visibleWorksheets} from '../src/files.js'
+import {invoiceSheets, journalSheet, spreadsheetFile} from '../src/resman.js'
 
 function schedule() {
   const sheet = new ExcelJS.Workbook().addWorksheet('May 2031')
@@ -97,13 +98,52 @@ test('reads Gusto journal totals when paid holidays and time off precede gross p
 test('keeps two receipts for the same property separate and requires a code for each', () => {
   const working = readWorking(schedule())
   const gusto = {payDate:working.payDate,net:20000,employerCost:25000}
-  const a = {date:gusto.payDate,payee:'Contractor A',amount:1000,property:'WEST'}
-  const b = {date:gusto.payDate,payee:'Contractor B',amount:1000,property:'WEST'}
+  const a = {date:gusto.payDate,payee:'Contractor A',amount:1000,property:'PFA'}
+  const b = {date:gusto.payDate,payee:'Contractor B',amount:1000,property:'PFA'}
   const options = {vendor:'Management'}
   const result = reconcile(working,gusto,[a,b],[],options)
   assert.deepEqual(result.issues,[])
-  const rows = draftRows(result.drafts,gusto.payDate,options.vendor)
-  assert.notEqual(rows.at(-2)[3],rows.at(-1)[3])
+  const [invoice] = invoiceSheets(result.drafts,gusto,options.vendor,working.description)
+  assert.notEqual(invoice.rows.at(-2)[0],invoice.rows.at(-1)[0])
   assert.match(reconcile(working,gusto,[a,{...b,property:''}],[],options).issues[0],/property code for Contractor B/)
   assert.match(reconcile(working,gusto,[a,a],[],options).issues[0],/duplicate contractor receipt/)
+})
+
+test('generates a dated, balanced JMB journal in the ResMan journal layout', async () => {
+  const gusto = {payDate:'2031-05-18',net:755687,employerCost:907910}
+  assert.throws(() => journalSheet(gusto,'Both',''), /Cash or Accrual/)
+  const sheet = journalSheet(gusto,'Accrual','Operating')
+  const exported = new ExcelJS.Workbook()
+  await exported.xlsx.load(await spreadsheetFile(sheet))
+  const data = exported.getWorksheet('Data')
+  assert.deepEqual(data.getRow(1).values.slice(1), sheet.headers)
+  assert.deepEqual(sheet.rows.map(row=>row.slice(1)), [
+    ['10081','Net Pay',null,7556.87,'Accrual','Operating',null],
+    ['10081','Payroll Taxes Pay',null,1522.23,'Accrual','Operating',null],
+    ['67000','Wages',7556.87,null,'Accrual','Operating',null],
+    ['67465','Payroll Taxes',1522.23,null,'Accrual','Operating',null]
+  ])
+  assert.equal(data.getCell('A2').value.toISOString().slice(0,10),gusto.payDate)
+})
+
+test('exports separate PFA and CON bill sheets with template dates, quantities and line numbers', async () => {
+  const drafts = ['PFA','CON'].map(property=>({property,type:'Employee payroll',lines:[
+    {account:'67430',memo:'Maintenance',amount:6064},{account:'67465',memo:'Payroll taxes',amount:1005}
+  ]}))
+  const sheets = invoiceSheets(drafts,{payDate:'2031-05-18'},'Management','Regular pay period')
+  assert.deepEqual(sheets.map(sheet=>sheet.rows[0][0]), ['05.18.2031 PFA','05.18.2031_CON'])
+  for (const sheet of sheets) {
+    const exported = new ExcelJS.Workbook()
+    await exported.xlsx.load(await spreadsheetFile(sheet))
+    const data = exported.getWorksheet('Sheet 1')
+    assert.deepEqual(data.getRow(1).values.slice(1), sheet.headers)
+    assert.equal(data.getCell('B2').value,'Bill')
+    assert.deepEqual(['C2','D2','S2'].map(address=>data.getCell(address).value.toISOString().slice(0,10)),
+      Array(3).fill('2031-05-18'))
+    assert.equal(data.getCell('J2').value,'67430')
+    assert.equal(data.getCell('L2').value,60.64)
+    assert.equal(data.getCell('T2').value,1)
+    assert.equal(data.getCell('U2').value,60.64)
+    assert.equal(data.getCell('G3').value,2)
+  }
 })
