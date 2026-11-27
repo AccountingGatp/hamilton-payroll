@@ -90,10 +90,13 @@ td p { margin-top: 3px; }
 }
 
 .input-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:16px;margin:18px 0;}
-.input-grid label {display:grid;gap:6px;font-weight:600;font-size:.9rem;min-width:0;}
+.input-grid > label {align-self:start;display:grid;gap:6px;font-weight:600;font-size:.9rem;min-width:0;}
 .input-grid input,.input-grid select {width:100%;font-weight:400;}
 .input-grid input::file-selector-button {margin-right:8px;border:0;background:#eef5f1;color:#07553f;padding:4px 7px;border-radius:4px;}
 form details {padding:10px 0;border-top:1px solid var(--border);margin:0 0 12px;}
 #table {margin-top:10px;}
 #refs {margin-top:22px;}
 #references {padding-left:20px;}
+
+.worksheet-field {display:grid;align-content:start;gap:6px;min-width:0;}
+#sheet-help {font-size:.8rem;}

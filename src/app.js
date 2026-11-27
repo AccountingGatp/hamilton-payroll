@@ -1,12 +1,12 @@
 import './style.css'
 import Papa from 'papaparse'
-import { workbook, pdf } from './files.js'
+import { workbook, visibleWorksheets, pdf } from './files.js'
 import { workingHeader, readWorking, readGusto, readContractor, readInvoicePrint, readJournal, reconcile, format, sum } from './payroll.js'
 
 const $ = id => document.getElementById(id)
 const firstFile = id => $(id).files[0]
 let book
-let loading = false
+let workbookRequest = 0
 let version = 0
 
 function cell(tag, text, scope) {
@@ -21,37 +21,49 @@ function invalidate() {
   $('result').hidden = true
   $('download').onclick = null
   $('status').textContent = ''
-  $('run').disabled = loading || !book
+  $('run').disabled = !book || !$('sheet').value || !firstFile('gusto')
 }
 $('form').addEventListener('input', invalidate)
 
+function showWorksheetHelp(sheet) {
+  $('sheet-help').textContent = sheet && !workingHeader(sheet)
+    ? 'This tab has an unrecognized layout. Select a payroll tab with the Hamilton allocation columns.'
+    : 'Choose the tab for the pay date shown on your Gusto report.'
+}
+
+$('sheet').addEventListener('change', () => {
+  showWorksheetHelp(book?.getWorksheet(Number($('sheet').value)))
+  invalidate()
+})
+
 $('working').addEventListener('change', async () => {
+  const request = ++workbookRequest
   const file = firstFile('working')
+  const select = $('sheet')
+  const help = $('sheet-help')
   book = null
-  loading = Boolean(file)
-  $('sheet').disabled = true
-  $('sheet').replaceChildren(new Option('Choose a payroll worksheet',''))
+  select.disabled = true
+  select.replaceChildren(new Option(file ? 'Reading workbook…' : 'Select a workbook first', ''))
+  help.textContent = file ? 'Loading the workbook tabs…' : 'Upload the Payroll Working Excel file to list its tabs.'
   invalidate()
   if (!file) return
-  $('status').textContent = 'Reading payroll workbook…'
   try {
     const loaded = await workbook(file)
-    if (file !== firstFile('working')) return
-    const sheets = loaded.worksheets.filter(sheet=>sheet.state==='visible' &&
-      workingHeader(sheet))
-    if (!sheets.length) throw new Error('No Hamilton pay-period worksheets found.')
-    $('sheet').replaceChildren(new Option('Choose a payroll worksheet',''),
-      ...sheets.slice().reverse().map(sheet=>new Option(sheet.name,String(sheet.id))))
+    if (request !== workbookRequest) return
+    const sheets = visibleWorksheets(loaded)
+    if (!sheets.length) throw new Error('The workbook has no visible worksheets.')
+    select.replaceChildren(new Option('Choose a payroll worksheet', ''),
+      ...sheets.map(({sheet, isPayroll}) => new Option(
+        isPayroll ? sheet.name : sheet.name + ' (layout unrecognized)', String(sheet.id))))
+    select.disabled = false
     book = loaded
-    $('sheet').disabled = false
-    $('status').textContent = 'Select the worksheet for the pay date shown on the Gusto report.'
+    if (sheets.length === 1) select.value = String(sheets[0].sheet.id)
+    showWorksheetHelp(book.getWorksheet(Number(select.value)))
+    invalidate()
   } catch (error) {
-    if (file === firstFile('working')) $('status').textContent = error.message
-  } finally {
-    if (file === firstFile('working')) {
-      loading = false
-      $('run').disabled = !book
-    }
+    if (request !== workbookRequest) return
+    select.replaceChildren(new Option('Workbook unavailable', ''))
+    help.textContent = 'Could not load worksheet tabs. ' + (error.message || 'Check the Excel file and select it again.')
   }
 })
 
@@ -88,7 +100,7 @@ function download(drafts,payDate,vendor) {
 
 $('form').addEventListener('submit',async event=>{
   event.preventDefault()
-  if (!book || loading) return
+  if (!book || !$('sheet').value || !firstFile('gusto')) return
   invalidate()
   const runVersion = version
   $('run').disabled = true

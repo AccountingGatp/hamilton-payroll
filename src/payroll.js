@@ -39,10 +39,19 @@ function numeric(sheet, row, col) {
   return value
 }
 
+function headingText(cell) {
+  const value = cell.value
+  if (value && typeof value === 'object') {
+    if (Array.isArray(value.richText)) return clean(value.richText.map(part => part.text ?? '').join(''))
+    return clean(value.text ?? value.result)
+  }
+  return clean(value)
+}
+
 export function workingHeader(sheet) {
   return Array.from({length: Math.min(sheet.rowCount, 50)}, (_, i) => i + 1)
-    .find(row => row >= 3 && /regular.*check amt/i.test(sheet.getCell(row,3).text)
-      && /payroll tax/i.test(sheet.getCell(row,7).text))
+    .find(row => row >= 3 && /^regular\b.*\bcheck (?:amt|amount)\b/i.test(headingText(sheet.getCell(row,3)))
+      && /payroll tax/i.test(headingText(sheet.getCell(row,7))))
 }
 
 function allocationColumns(sheet, header) {

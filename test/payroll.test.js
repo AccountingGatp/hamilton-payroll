@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import ExcelJS from 'exceljs'
 import {readWorking, readGusto, readContractor, readJournal, reconcile, sum} from '../src/payroll.js'
+import {visibleWorksheets} from '../src/files.js'
 
 function schedule() {
   const sheet = new ExcelJS.Workbook().addWorksheet('May 2031')
@@ -54,4 +55,33 @@ test('detects missing worksheet formula caches and a fractional cent',()=>{
 test('reads a separately dated journal with matching debit and credit',()=>{
   const journal = readJournal([[['Accounting basis - Both, Date - 10/6/2026'],['7,852.14','7,852.14']]])
   assert.deepEqual(journal,{date:'2026-10-06',debit:785214,credit:785214})
+})
+
+test('lists visible workbook tabs even when a newer payroll layout is not recognized', () => {
+  const older = schedule()
+  const book = older.workbook
+  const newer = book.addWorksheet('Nov 27')
+  newer.getCell('A1').value = 'Pay period'
+  book.addWorksheet('Hidden', {state: 'hidden'})
+
+  assert.deepEqual(visibleWorksheets(book).map(({sheet, isPayroll}) => [sheet.name, isPayroll]),
+    [['Nov 27', false], ['May 2031', true]])
+  assert.throws(() => readWorking(newer), /Hamilton employee allocation columns/)
+})
+
+test('accepts expanded check amount headings and line breaks', () => {
+  const sheet = schedule()
+  sheet.getCell('C6').value = ' Regular\n(Check Amount) '
+  sheet.getCell('G6').value = 'Payroll\nTax'
+  assert.equal(readWorking(sheet).payDate, '2031-05-18')
+})
+
+test('a blank merged cell in a historical sheet does not break workbook tab discovery', () => {
+  const payroll = schedule()
+  const book = payroll.workbook
+  const history = book.addWorksheet('Historical')
+  history.mergeCells('B4:C4')
+  assert.equal(history.getCell('C4').value, null)
+  assert.deepEqual(visibleWorksheets(book).map(({sheet, isPayroll}) => [sheet.name, isPayroll]),
+    [['Historical', false], ['May 2031', true]])
 })
