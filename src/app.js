@@ -173,3 +173,6 @@ $('form').addEventListener('submit',async event=>{
     if (runVersion===version) $('run').disabled = false
   }
 })
+
+document.getElementById('open-sop').addEventListener('click', () => document.getElementById('sop').showModal())
+document.getElementById('close-sop').addEventListener('click', () => document.getElementById('sop').close())

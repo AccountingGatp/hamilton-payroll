@@ -112,3 +112,15 @@ form details {padding:10px 0;border-top:1px solid var(--border);margin:0 0 12px;
 }
 #contractor-fields legend { overflow-wrap: anywhere; font-size: .9rem; }
 #contractor-fields label { display: grid; gap: 4px; font-size: .85rem; }
+
+.top .shell { display: flex; align-items: center; gap: 12px; }
+
+button.sop-trigger { margin-inline-start: auto; white-space: nowrap; }
+button.sop-trigger, button.sop-close { border: 1px solid #729286; border-radius: 8px; background: #eef6f1; color: #174235; padding: 7px 12px; font-size: .86rem; }
+button.sop-trigger:hover:not(:disabled), button.sop-close:hover:not(:disabled) { background: #dbeee3; }
+#sop { box-sizing: border-box; width: min(600px, calc(100% - 32px)); max-height: calc(100% - 32px); padding: clamp(16px, 4vw, 26px); border: 1px solid #a5bcb1; border-radius: 14px; background: #fff; color: #17382d; box-shadow: 0 12px 40px #102b3840; }
+#sop::backdrop { background: #102b38a6; }
+.sop-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sop-heading h2 { margin: 0; }
+.sop-steps { margin: 15px 0 0; padding-inline-start: 22px; font-size: .92rem; line-height: 1.55; }
+.sop-steps li + li { margin-top: 10px; }

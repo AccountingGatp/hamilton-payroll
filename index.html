@@ -7,7 +7,20 @@
 <title>Hamilton Payroll</title>
 </head>
 <body>
-<header class="top"><div class="shell"><strong>GATP Solutions</strong></div></header>
+<header class="top"><div class="shell"><strong>GATP Solutions</strong><button id="open-sop" class="sop-trigger" type="button" aria-haspopup="dialog" aria-controls="sop">View SOP</button></div></header>
+<dialog id="sop" aria-labelledby="sop-title">
+  <div class="sop-heading">
+    <h2 id="sop-title">Payroll SOP</h2>
+    <button id="close-sop" class="sop-close" type="button" autofocus>Close</button>
+  </div>
+  <ol class="sop-steps">
+    <li><strong>Prepare the pay-period files.</strong> Update, recalculate, and save the Payroll Working workbook in Excel. Download the Gusto Payroll Journal PDF for the same pay period.</li>
+    <li><strong>Upload and confirm the worksheet.</strong> Select the workbook and journal. Choose the pay-period worksheet that matches the Gusto report and confirm the invoice vendor.</li>
+    <li><strong>Add supporting PDFs if available.</strong> Add contractor payment receipts and select a property code for each one. You can add a ResMan InvoicePrint PDF to compare property totals and journal entry PDFs to review dates and balances.</li>
+    <li><strong>Reconcile and review.</strong> Select Reconcile payroll. Compare Gusto totals with workbook allocations, review the property invoice drafts, and investigate any differences or flagged receipts.</li>
+    <li><strong>Save the invoice drafts.</strong> Select Download draft invoice CSV after resolving any blocking items. Review the drafts before entering invoices in ResMan.</li>
+  </ol>
+</dialog>
 <main class="shell">
   <div class="intro">
     <h1>Hamilton Payroll</h1>
