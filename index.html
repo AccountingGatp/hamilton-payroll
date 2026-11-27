@@ -29,12 +29,11 @@
       <details>
         <summary>Contractor payment and reference files</summary>
         <div class="input-grid">
-          <label>Contractor payment (.pdf)<input type="file" id="contractor" accept=".pdf"></label>
-          <label>Contractor property code<input id="property" placeholder="e.g. PFA"></label>
-          <label>Contractor memo<input id="memo" placeholder="Defaults to payee when available"></label>
+          <label>Contractor payment receipts (.pdf)<input type="file" id="contractor" accept=".pdf" multiple></label>
           <label>InvoicePrint reference (.pdf)<input type="file" id="invoices" accept=".pdf"></label>
           <label>Journal entry references (.pdf)<input type="file" id="journals" accept=".pdf" multiple></label>
         </div>
+        <div id="contractor-fields"></div>
       </details>
       <button id="run" disabled>Reconcile payroll</button>
       <p id="status" role="status"></p>

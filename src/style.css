@@ -100,3 +100,15 @@ form details {padding:10px 0;border-top:1px solid var(--border);margin:0 0 12px;
 
 .worksheet-field {display:grid;align-content:start;gap:6px;min-width:0;}
 #sheet-help {font-size:.8rem;}
+
+#contractor-fields fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 0 0 10px;
+  min-width: 0;
+}
+#contractor-fields legend { overflow-wrap: anywhere; font-size: .9rem; }
+#contractor-fields label { display: grid; gap: 4px; font-size: .85rem; }

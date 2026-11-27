@@ -2,7 +2,7 @@
 
 A browser-based payroll reconciliation and draft invoice tool for Hamilton. Upload the calculated Hamilton Payroll Working workbook and the Gusto Payroll Journal PDF, then select the worksheet for the report's pay date. The tool reconciles workbook check amounts and allocations to Gusto totals and generates a draft invoice CSV by property.
 
-Optionally upload one Gusto contractor payment receipt, enter its property code, and add a memo if needed. The contractor draft uses GL 67525 and is separate from employee payroll. You can also upload the ResMan InvoicePrint PDF to compare the property totals and upload journal entry PDFs for date and balance reference.
+Optionally upload one or more Gusto contractor payment receipts. Enter a property code for each receipt and add a memo if needed. Each receipt creates a separate draft using GL 67525. Missing property codes and suspected duplicate receipts block CSV export. You can also upload the ResMan InvoicePrint PDF to compare the property totals and upload journal entry PDFs for date and balance reference.
 
 ## Mapping
 

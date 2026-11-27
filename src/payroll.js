@@ -154,7 +154,7 @@ export async function readDocument(document) {
 
 export function readGusto(pages) {
   const rows = pages.flat()
-  const title = rows.find(row=>row.join(' ').includes('Payroll Journal Report'))
+  const title = rows.find(row=>/^payroll journal(?: report)?$/i.test(row.join(' ')))
   const payDays = new Set(rows.flatMap(row=>row.join(' ').split(/pay day\s*:/i).slice(1)).map(dateKey).filter(Boolean))
   const totals = rows.filter(row=>row.includes('Payroll Totals'))
   if (!title || totals.length!==1 || payDays.size!==1) {
@@ -202,7 +202,7 @@ export function readJournal(pages) {
   return {date,debit:amountFrom([last[0]]),credit:amountFrom([last[1]])}
 }
 
-export function reconcile(working, gusto, contractor, prints, options) {
+export function reconcile(working, gusto, contractors, prints, options) {
   const issues = [...working.issues]
   if (working.payDate !== gusto.payDate) issues.push('The workbook and Gusto pay dates differ.')
   if (working.checkTotal !== gusto.net) issues.push('The workbook check subtotal differs from Gusto net pay.')
@@ -213,13 +213,22 @@ export function reconcile(working, gusto, contractor, prints, options) {
     groups.get(line.property).lines.push(line)
   }
   const drafts = [...groups.values()]
-  if (contractor) {
-    if (contractor.date !== gusto.payDate) issues.push('The contractor payment date differs from the payroll pay date.')
-    const property = clean(options.property).toUpperCase()
-    const memo = clean(options.memo || contractor.payee)
-    if (!property || !memo) issues.push('Enter a property code and payee for the contractor payment.')
+  const seenReceipts = new Set()
+  for (const contractor of contractors) {
+    const property = clean(contractor.property).toUpperCase()
+    const memo = clean(contractor.memo) || contractor.payee
+    const label = contractor.payee || contractor.file || 'Contractor payment'
+    const receipt = JSON.stringify([contractor.date, normalized(contractor.payee || contractor.file), contractor.amount])
+    if (seenReceipts.has(receipt)) {
+      issues.push('Possible duplicate contractor receipt for ' + label + '. Remove the duplicate or review the source documents.')
+      continue
+    }
+    seenReceipts.add(receipt)
+    if (contractor.date !== gusto.payDate) issues.push(label + ' has a payment date different from the payroll pay date.')
+    if (!property) issues.push('Enter the property code for ' + label + '.')
+    if (!memo) issues.push('Enter the payee or memo for ' + label + '.')
     drafts.push({type:'Contractor payment',property,lines:[
-      {property,account:'67525',memo,amount:contractor.amount,source:'Contractor payment PDF'}
+      {property,account:'67525',memo:memo || label,amount:contractor.amount,source:contractor.file || 'Contractor payment PDF'}
     ]})
   }
   if (!drafts.length) issues.push('No payroll draft lines to export.')
@@ -234,4 +243,15 @@ export function reconcile(working, gusto, contractor, prints, options) {
   })
   if (available.size) issues.push(available.size + ' InvoicePrint page(s) did not match any draft.')
   return {drafts:checks,issues}
+}
+
+export function draftRows(drafts, payDate, vendor) {
+  let contractorNumber = 0
+  return drafts.flatMap(({property,type,lines}) => {
+    const suffix = type === 'Contractor payment' ? 'Contractor-' + (++contractorNumber) : 'Payroll'
+    const reference = [payDate, property, suffix].join('-')
+    return lines.map(line => [
+      payDate,vendor,property,reference,type,line.account,'20000',line.memo,(line.amount/100).toFixed(2),line.source
+    ])
+  })
 }

@@ -1,13 +1,14 @@
 import './style.css'
 import Papa from 'papaparse'
 import { workbook, visibleWorksheets, pdf } from './files.js'
-import { workingHeader, readWorking, readGusto, readContractor, readInvoicePrint, readJournal, reconcile, format, sum } from './payroll.js'
+import { workingHeader, readWorking, readGusto, readContractor, readInvoicePrint, readJournal, reconcile, format, sum, draftRows } from './payroll.js'
 
 const $ = id => document.getElementById(id)
 const firstFile = id => $(id).files[0]
 let book
 let workbookRequest = 0
 let version = 0
+let contractorInputs = []
 
 function cell(tag, text, scope) {
   const element = document.createElement(tag)
@@ -67,6 +68,34 @@ $('working').addEventListener('change', async () => {
   }
 })
 
+$('contractor').addEventListener('change', () => {
+  contractorInputs = [...$('contractor').files].map(file => {
+    const section = document.createElement('fieldset')
+    section.append(cell('legend', file.name))
+    const property = document.createElement('input')
+    const memo = document.createElement('input')
+    property.placeholder = 'e.g. PFA'
+    memo.placeholder = 'Defaults to the payee on the receipt'
+    const propertyLabel = cell('label', 'Property code')
+    const memoLabel = cell('label', 'Memo')
+    propertyLabel.append(property)
+    memoLabel.append(memo)
+    section.append(propertyLabel, memoLabel)
+    return {file, property, memo, section}
+  })
+  $('contractor-fields').replaceChildren(...contractorInputs.map(input => input.section))
+  invalidate()
+})
+
+async function readReceipt({file, property, memo}) {
+  const details = {file:file.name,property:property.value,memo:memo.value}
+  try {
+    return {...readContractor(await pdf(file)),...details}
+  } catch (error) {
+    throw new Error(file.name + ' · ' + error.message)
+  }
+}
+
 function makeTable(drafts) {
   const table = document.createElement('table')
   const headings = table.createTHead().insertRow()
@@ -74,20 +103,17 @@ function makeTable(drafts) {
   const body = table.createTBody()
   for (const draft of drafts) {
     for (const line of draft.lines) {
-      body.insertRow().append(...[draft.property,draft.type,line.account || 'Unmapped',line.memo,format(line.amount),'']
+      body.insertRow().append(...[draft.property || 'Pending property',draft.type,line.account || 'Unmapped',line.memo,format(line.amount),'']
         .map(text=>cell('td',text)))
     }
-    body.insertRow().append(...[draft.property,draft.type,'','Draft total',format(draft.total),draft.reference]
+    body.insertRow().append(...[draft.property || 'Pending property',draft.type,'','Draft total',format(draft.total),draft.reference]
       .map(text=>cell('th',text)))
   }
   return table
 }
 
 function download(drafts,payDate,vendor) {
-  const rows = drafts.flatMap(({property,type,lines}) => lines.map(line=>[
-    payDate,vendor,property,[payDate,property,type==='Contractor payment'?'Contractor':'Payroll'].join('-'),
-    type,line.account,'20000',line.memo,(line.amount/100).toFixed(2),line.source
-  ]))
+  const rows = draftRows(drafts,payDate,vendor)
   const headings = ['Invoice date','Vendor','Property','Draft reference','Type','GL debit','GL credit','Description','Amount','Source']
   const csv = Papa.unparse([headings,...rows],{escapeFormulae:true})
   const url = URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}))
@@ -107,13 +133,12 @@ $('form').addEventListener('submit',async event=>{
   $('status').textContent = 'Reading payroll sources…'
   try {
     const working = readWorking(book.getWorksheet(Number($('sheet').value)))
-    const contractorFile = firstFile('contractor')
     const invoiceFile = firstFile('invoices')
     const journalFiles = [...$('journals').files]
-    const options = {property:$('property').value,memo:$('memo').value,vendor:$('vendor').value.trim()}
-    const [gusto,contractor,prints,journals] = await Promise.all([
+    const options = {vendor:$('vendor').value.trim()}
+    const [gusto,contractors,prints,journals] = await Promise.all([
       pdf(firstFile('gusto')).then(readGusto),
-      contractorFile ? pdf(contractorFile).then(readContractor) : null,
+      Promise.all(contractorInputs.map(readReceipt)),
       invoiceFile ? pdf(invoiceFile).then(readInvoicePrint) : [],
       Promise.all(journalFiles.map(async file=>{
         try { return {file:file.name,...readJournal(await pdf(file))} }
@@ -121,7 +146,7 @@ $('form').addEventListener('submit',async event=>{
       }))
     ])
     if (runVersion!==version) return
-    const {drafts,issues} = reconcile(working,gusto,contractor,prints,options)
+    const {drafts,issues} = reconcile(working,gusto,contractors,prints,options)
     $('result').hidden = false
     $('period').textContent = 'Gusto pay date '+gusto.payDate+' · '+$('sheet').selectedOptions[0].text
     $('metrics').replaceChildren(...[
@@ -137,7 +162,8 @@ $('form').addEventListener('submit',async event=>{
     $('table').replaceChildren(makeTable(drafts))
     $('refs').hidden = !journals.length
     $('references').replaceChildren(...journals.map(item=>cell('li',item.file+' · '+(item.error ||
-      [item.date,format(item.debit)+' debit',format(item.credit)+' credit',item.debit===item.credit?'Balanced':'Out of balance'].join(' · ')))))
+      [item.date,format(item.debit)+' debit',format(item.credit)+' credit',item.debit===item.credit?'Balanced':'Out of balance',
+        item.date===gusto.payDate?'Reference only':'Different date · reference only'].join(' · ')))))
     $('download').disabled = Boolean(issues.length)
     if (!issues.length) $('download').onclick = ()=>download(drafts,gusto.payDate,options.vendor)
     $('status').textContent = issues.length ? 'Review the differences below before exporting.' : 'Payroll reconciled.'
