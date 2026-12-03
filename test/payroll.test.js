@@ -147,3 +147,37 @@ test('exports separate PFA and CON bill sheets with template dates, quantities a
     assert.equal(data.getCell('G3').value,2)
   }
 })
+
+test('rebuilds the Working Sheet with reference formulas and separate accounting dates', async () => {
+  const {workingSheet, nameKey} = await import('../src/automatic.js')
+  const payroll = {start:'2032-02-16',end:'2032-02-29',payDate:'2032-03-05',net:20000,employerCost:25000,
+    employees:[{name:'Example, Employee',net:20000,employeeTax:2000,employerTax:3000}]}
+  const choices = new Map([[nameKey('Example, Employee'),{allocation:'Split',gl:'67400'}]])
+  const working = workingSheet(payroll,choices,'2032-02-29')
+  assert.deepEqual(working.issues,[])
+  assert.equal(working.sheet.rows[0][4].formula,'C7-D7')
+  assert.deepEqual(working.lines.map(line=>line.amount),[10000,10000,2500,2500])
+  const book = new ExcelJS.Workbook()
+  await book.xlsx.load(await spreadsheetFile(working.sheet))
+  assert.equal(book.worksheets[0].getCell('L14').result,0)
+  const result = reconcile(working,payroll,[],[],{vendor:'Management'})
+  assert.deepEqual(result.issues,[])
+  const dated = {...payroll,postingDate:'2032-02-29'}
+  assert.equal(journalSheet(dated,'Accrual','').rows[0][0].toISOString().slice(0,10),'2032-02-29')
+  const invoice = invoiceSheets(result.drafts,dated,'Management',working.description)[0]
+  assert.equal(invoice.rows[0][2].toISOString().slice(0,10),'2032-03-05')
+  assert.equal(invoice.rows[0][3].toISOString().slice(0,10),'2032-02-29')
+})
+
+test('matches contractor receipts one-to-one without invoicing the receipt twice', async () => {
+  const {combineContractorFiles, nameKey} = await import('../src/automatic.js')
+  const payment = {payee:'Test, Jane',date:'2032-03-05',amount:5000,file:'contractor.pdf'}
+  const receipt = {...payment,payee:'Jane Test',file:'receipt.pdf'}
+  const properties = new Map([[nameKey('Jane Test'),'PFA']])
+  const matched = combineContractorFiles([payment],[receipt],properties)
+  assert.deepEqual(matched.issues,[])
+  assert.equal(matched.contractors.length,1)
+  assert.equal(matched.contractors[0].receiptFile,'receipt.pdf')
+  assert.equal(matched.contractors[0].property,'PFA')
+  assert.equal(combineContractorFiles([payment],[{...receipt,amount:5500}],properties).issues.length,1)
+})

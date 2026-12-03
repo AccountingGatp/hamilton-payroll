@@ -22,7 +22,7 @@ export function journalSheet(gusto, basis, book) {
   if (!Number.isSafeInteger(gusto.net) || !Number.isSafeInteger(taxes) || gusto.net <= 0 || taxes < 0) {
     throw new Error('Payroll amounts cannot be represented by the JMB journal template.')
   }
-  const date = asDate(gusto.payDate)
+  const date = asDate(gusto.postingDate || gusto.payDate)
   const lines = [
     ['10081', 'Net Pay', null, gusto.net],
     ['10081', 'Payroll Taxes Pay', null, taxes],
@@ -40,6 +40,7 @@ export function journalSheet(gusto, basis, book) {
 
 export function invoiceSheets(drafts, gusto, vendor, payrollDescription) {
   const date = asDate(gusto.payDate)
+  const postingDate = asDate(gusto.postingDate || gusto.payDate)
   const [year, month, day] = gusto.payDate.split('-')
   const numberDate = [month, day, year].join('.')
   return invoiceProperties.map(property => {
@@ -50,7 +51,7 @@ export function invoiceSheets(drafts, gusto, vendor, payrollDescription) {
         : numberDate + (property === 'PFA' ? ' ' : '_') + property
       const description = contractor ? 'Contractor payment · ' + draft.lines[0].memo : payrollDescription
       return draft.lines.map((line, index) =>
-        [number, 'Bill', date, date, vendor, description, index + 1, property, null, line.account,
+        [number, 'Bill', date, postingDate, vendor, description, index + 1, property, null, line.account,
           line.memo, fromCents(line.amount), 'General', 'False', null, null, null, null, date,
           1, fromCents(line.amount), null, null, null])
     })
@@ -64,14 +65,17 @@ export function invoiceSheets(drafts, gusto, vendor, payrollDescription) {
 export async function spreadsheetFile(sheet) {
   const {default: ExcelJS} = await import('exceljs/dist/exceljs.min.js')
   const workbook = new ExcelJS.Workbook()
-  const tab = workbook.addWorksheet(sheet.name)
-  tab.addRow(sheet.headers)
-  tab.addRows(sheet.rows)
-  for (const col of sheet.dateColumns) tab.getColumn(col).numFmt = 'mm/dd/yyyy'
-  for (const col of sheet.moneyColumns) tab.getColumn(col).numFmt = '0.00'
-  tab.getRow(1).font = {bold: true}
-  for (let index = 0; index < sheet.headers.length; index++) {
-    tab.getColumn(index + 1).width = Math.max(14, sheet.headers[index].length + 2)
+  for (const part of [sheet,...(sheet.additionalSheets ?? [])]) {
+    const tab = workbook.addWorksheet(part.name)
+    tab.addRows(part.preamble ?? [])
+    tab.addRow(part.headers)
+    tab.addRows(part.rows)
+    for (const col of part.dateColumns) tab.getColumn(col).numFmt = 'mm/dd/yyyy'
+    for (const col of part.moneyColumns) tab.getColumn(col).numFmt = '0.00'
+    tab.getRow(part.headingRow ?? 1).font = {bold: true}
+    for (let index = 0; index < part.headers.length; index++) {
+      tab.getColumn(index + 1).width = Math.max(14, part.headers[index].length + 2)
+    }
   }
   return workbook.xlsx.writeBuffer()
 }

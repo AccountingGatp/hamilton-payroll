@@ -139,7 +139,10 @@ function groupLines(items) {
     if (!rows.length || rows.at(-1).y-y > 2) rows.push({y,cells:[]})
     rows.at(-1).cells.push({x,text:clean(item.str)})
   }
-  return rows.map(row=>row.cells.sort((a,b)=>a.x-b.x).map(cell=>cell.text))
+  return rows.map(row=>{
+    row.cells.sort((a,b)=>a.x-b.x)
+    return Object.assign(row.cells.map(cell=>cell.text), {cells:row.cells,y:row.y})
+  })
 }
 
 export async function readDocument(document) {

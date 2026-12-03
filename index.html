@@ -14,46 +14,39 @@
     <button id="close-sop" class="sop-close" type="button" autofocus>Close</button>
   </div>
   <ol class="sop-steps">
-    <li><strong>Prepare the pay-period files.</strong> Update, recalculate, and save the Payroll Working workbook in Excel. Download the Gusto Payroll Journal PDF for the same pay period.</li>
-    <li><strong>Upload and confirm the worksheet.</strong> Select the workbook and journal. Choose the pay-period worksheet that matches the Gusto report and confirm the invoice vendor. Choose Cash or Accrual for JMB 0801 and enter the accounting book if required.</li>
-    <li><strong>Add supporting PDFs if available.</strong> Add contractor payment receipts and select a property code for each one. You can add a ResMan InvoicePrint PDF to compare property totals and journal entry PDFs to review dates and balances.</li>
-    <li><strong>Reconcile and review.</strong> Select Reconcile payroll. Compare Gusto totals with workbook allocations, review the property invoice drafts, and investigate any differences or flagged receipts.</li>
-    <li><strong>Download the ResMan Excel files.</strong> Use the JMB 0801 journal workbook in the JMBGroup property. Use the separate PFA and CON invoice workbooks for their respective bills. Check the dates, accounts and amounts in ResMan before posting.</li>
+    <li>Upload the Gusto Payroll Summary PDF and select the payroll period shown in the report.</li>
+    <li>Confirm the employee property allocations and payroll GL accounts. Confirm the vendor and accounting date. The journal uses Accrual.</li>
+    <li>Add contractor payment PDFs and supporting receipts when applicable. Check the payee, payment date and amount, then select the property for each contractor.</li>
+    <li>Review the calculation and download the generated Working Sheet, JMB 0801 General Entry and separate PFA and CON invoice files. Use JMBGroup for the General Entry in ResMan.</li>
   </ol>
 </dialog>
 <main class="shell">
   <div class="intro">
     <h1>Hamilton Payroll</h1>
-    <p>Reconcile Gusto payroll to the Hamilton allocation workbook and prepare the JMB 0801 journal entry and PFA and CON invoices.</p>
+    <p>Build the payroll Working Sheet from Gusto and prepare the JMB 0801 General Entry and PFA and CON invoices.</p>
   </div>
   <form id="form">
     <section class="panel" aria-labelledby="inputs-title">
       <div class="section-head"><div><h2 id="inputs-title">Payroll sources</h2><p>Files are processed in your browser.</p></div></div>
       <div class="input-grid">
-        <label>Payroll Working workbook (.xlsx)<input type="file" id="working" accept=".xlsx" required></label>
-        <label>Gusto Payroll Journal (.pdf)<input type="file" id="gusto" accept=".pdf" required></label>
-        <div class="worksheet-field">
-          <label for="sheet">Pay-period worksheet</label>
-          <select id="sheet" aria-describedby="sheet-help" required disabled><option value="">Select a workbook first</option></select>
-          <p id="sheet-help" role="status">Upload the Payroll Working Excel file to list its tabs.</p>
-        </div>
-        <label>Invoice vendor<input id="vendor" value="JMB Management LLC" required></label>
+        <label>Gusto Payroll Summary (.pdf)<input type="file" id="gusto" accept=".pdf" required></label>
+        <label>Contractor Files (.pdf)<input type="file" id="contractor" accept=".pdf" multiple></label>
+        <label>Payment Receipts (.pdf)<input type="file" id="receipts" accept=".pdf" multiple></label>
       </div>
       <div class="input-grid">
-        <label>JMB 0801 accounting basis
-          <select id="basis"><option value="">Select Cash or Accrual</option><option>Cash</option><option>Accrual</option></select>
-        </label>
-        <label>Accounting book (if required)<input id="book" placeholder="ResMan accounting book"></label>
+        <label>Payroll period<select id="period-select" required disabled><option value="">Upload the Gusto report first</option></select></label>
+        <label>Invoice vendor<input id="vendor" list="vendors" value="JMB Management LLC" required></label>
+        <datalist id="vendors"><option value="JMB Management LLC"></option></datalist>
+        <label>Accounting basis<input value="Accrual" readonly></label>
+        <label>Period arrangement (accounting date)<input id="posting" type="date" required></label>
+        <label>Accounting book (optional)<input id="book" placeholder="ResMan accounting book"></label>
       </div>
-      <details>
-        <summary>Contractor payment and reference files</summary>
-        <div class="input-grid">
-          <label>Contractor payment receipts (.pdf)<input type="file" id="contractor" accept=".pdf" multiple></label>
-          <label>InvoicePrint reference (.pdf)<input type="file" id="invoices" accept=".pdf"></label>
-          <label>Journal entry references (.pdf)<input type="file" id="journals" accept=".pdf" multiple></label>
-        </div>
-        <div id="contractor-fields"></div>
-      </details>
+      <div id="review-controls" hidden>
+        <h3>Employee allocations</h3>
+        <div class="table-wrap" id="employee-fields"></div>
+        <label class="remember"><input type="checkbox" id="remember"> Remember confirmed employee allocations in this browser</label>
+      </div>
+      <div id="contractor-fields"></div>
       <button id="run" disabled>Reconcile payroll</button>
       <p id="status" role="status"></p>
     </section>
@@ -61,10 +54,12 @@
   <section class="panel" id="result" hidden aria-labelledby="summary-title">
     <div class="section-head">
       <div><h2 id="summary-title">Payroll reconciliation</h2><p id="period"></p></div>
-      <div id="downloads" class="downloads"></div>
+
     </div>
     <div class="stats" id="metrics"></div>
     <ul id="issues" class="notices"></ul>
+    <h2>Downloads</h2>
+    <div id="downloads" class="downloads"></div>
     <p id="export-status" role="status"></p>
     <div id="journal-preview" hidden>
       <h2>JMB 0801 journal entry</h2>
@@ -73,7 +68,6 @@
     </div>
     <h2>Property invoice drafts</h2>
     <div class="table-wrap" id="table"></div>
-    <div id="refs" hidden><h2>Journal entry references</h2><p>Journal dates and balances are shown for reference.</p><ul id="references"></ul></div>
   </section>
 </main>
 <script type="module" src="/src/app.js"></script>

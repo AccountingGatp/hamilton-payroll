@@ -128,3 +128,8 @@ button.sop-trigger:hover:not(:disabled), button.sop-close:hover:not(:disabled) {
 .sop-heading h2 { margin: 0; }
 .sop-steps { margin: 15px 0 0; padding-inline-start: 22px; font-size: .92rem; line-height: 1.55; }
 .sop-steps li + li { margin-top: 10px; }
+
+#employee-fields {margin-bottom:12px;}
+#employee-fields select {width:100%;}
+.remember {display:block;margin:10px 0 16px;font-size:.9rem;}
+#downloads {margin:10px 0 18px;}

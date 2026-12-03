@@ -1,15 +1,21 @@
 import './style.css'
-import { workbook, visibleWorksheets, pdf } from './files.js'
-import { workingHeader, readWorking, readGusto, readContractor, readInvoicePrint, readJournal, reconcile, format, sum } from './payroll.js'
-
-import { invoiceProperties, invoiceSheets, journalSheet, spreadsheetFile } from './resman.js'
+import { pdf } from './files.js'
+import { reconcile, format, sum } from './payroll.js'
+import { extractPayroll, workingSheet, extractContractor, combineContractorFiles, nameKey, presets } from './automatic.js'
+import { invoiceSheets, journalSheet, spreadsheetFile } from './resman.js'
 
 const $ = id => document.getElementById(id)
-const firstFile = id => $(id).files[0]
-let book
-let workbookRequest = 0
+let payroll
 let version = 0
-let contractorInputs = []
+let reportRequest = 0
+let contractorRequest = 0
+let loadingContractors = false
+let contractorIssues = []
+let paymentFiles = []
+let receiptFiles = []
+const allocationInputs = new Map()
+const contractorInputs = new Map()
+const storageKey = 'hamilton-payroll-employee-allocations-v1'
 
 function cell(tag, text, scope) {
   const element = document.createElement(tag)
@@ -23,80 +29,110 @@ function invalidate() {
   $('result').hidden = true
   $('downloads').replaceChildren()
   $('export-status').textContent = ''
-  $('status').textContent = ''
-  $('run').disabled = !book || !$('sheet').value || !firstFile('gusto')
+  $('run').disabled = !payroll || !$('period-select').value || loadingContractors
 }
 $('form').addEventListener('input', invalidate)
 
-function showWorksheetHelp(sheet) {
-  $('sheet-help').textContent = sheet && !workingHeader(sheet)
-    ? 'This tab has an unrecognized layout. Select a payroll tab with the Hamilton allocation columns.'
-    : 'Choose the tab for the pay date shown on your Gusto report.'
+function dropdown(entries, selected, label) {
+  const select = document.createElement('select')
+  select.setAttribute('aria-label',label)
+  select.replaceChildren(new Option('Select…',''), ...entries.map(([value,text])=>new Option(text,value)))
+  select.value = selected || ''
+  return select
 }
 
-$('sheet').addEventListener('change', () => {
-  showWorksheetHelp(book?.getWorksheet(Number($('sheet').value)))
-  invalidate()
-})
+function showEmployees() {
+  allocationInputs.clear()
+  const table = document.createElement('table')
+  table.createTHead().insertRow().append(...['Employee','Net pay','Payroll tax','Property allocation','Payroll GL']
+    .map(label=>cell('th',label,'col')))
+  const body = table.createTBody()
+  let stored = {}
+  try { stored = JSON.parse(localStorage.getItem(storageKey)) || {} } catch {}
+  for (const employee of payroll.employees) {
+    const key = nameKey(employee.name)
+    const allocation = dropdown(presets,stored[key]?.allocation,'Allocation for '+employee.name)
+    const gl = dropdown([['67430','67430 · Maintenance'],['67400','67400 · Leasing or management']],
+      stored[key]?.gl || employee.gl,'GL for '+employee.name)
+    const row = body.insertRow()
+    row.append(...[employee.name,format(employee.net),format(employee.employeeTax+employee.employerTax)].map(text=>cell('td',text)))
+    row.insertCell().append(allocation)
+    row.insertCell().append(gl)
+    allocationInputs.set(key,{allocation,gl})
+  }
+  $('employee-fields').replaceChildren(table)
+  $('review-controls').hidden = false
+}
 
-$('working').addEventListener('change', async () => {
-  const request = ++workbookRequest
-  const file = firstFile('working')
-  const select = $('sheet')
-  const help = $('sheet-help')
-  book = null
-  select.disabled = true
-  select.replaceChildren(new Option(file ? 'Reading workbook…' : 'Select a workbook first', ''))
-  help.textContent = file ? 'Loading the workbook tabs…' : 'Upload the Payroll Working Excel file to list its tabs.'
+$('gusto').addEventListener('change', async () => {
+  const request = ++reportRequest
+  const file = $('gusto').files[0]
+  const period = $('period-select')
+  payroll = null
+  period.disabled = true
+  period.replaceChildren(new Option('Upload the Gusto report first',''))
+  $('review-controls').hidden = true
+  $('posting').value = ''
+  $('status').textContent = ''
   invalidate()
   if (!file) return
+  $('status').textContent = 'Reading the Gusto report…'
   try {
-    const loaded = await workbook(file)
-    if (request !== workbookRequest) return
-    const sheets = visibleWorksheets(loaded)
-    if (!sheets.length) throw new Error('The workbook has no visible worksheets.')
-    select.replaceChildren(new Option('Choose a payroll worksheet', ''),
-      ...sheets.map(({sheet, isPayroll}) => new Option(
-        isPayroll ? sheet.name : sheet.name + ' (layout unrecognized)', String(sheet.id))))
-    select.disabled = false
-    book = loaded
-    if (sheets.length === 1) select.value = String(sheets[0].sheet.id)
-    showWorksheetHelp(book.getWorksheet(Number(select.value)))
-    invalidate()
+    const result = extractPayroll(await pdf(file))
+    if (request !== reportRequest) return
+    payroll = result
+    period.append(new Option(result.start+' to '+result.end+' · Pay day '+result.payDate,result.payDate))
+    period.disabled = false
+    showEmployees()
+    $('status').textContent = 'Select the payroll period and confirm the allocations.'
   } catch (error) {
-    if (request !== workbookRequest) return
-    select.replaceChildren(new Option('Workbook unavailable', ''))
-    help.textContent = 'Could not load worksheet tabs. ' + (error.message || 'Check the Excel file and select it again.')
+    if (request===reportRequest) $('status').textContent = error.message
   }
 })
 
-$('contractor').addEventListener('change', () => {
-  contractorInputs = [...$('contractor').files].map(file => {
-    const section = document.createElement('fieldset')
-    section.append(cell('legend', file.name))
-    const property = document.createElement('input')
-    const memo = document.createElement('input')
-    property.placeholder = 'e.g. PFA'
-    memo.placeholder = 'Defaults to the payee on the receipt'
-    const propertyLabel = cell('label', 'Property code')
-    const memoLabel = cell('label', 'Memo')
-    propertyLabel.append(property)
-    memoLabel.append(memo)
-    section.append(propertyLabel, memoLabel)
-    return {file, property, memo, section}
-  })
-  $('contractor-fields').replaceChildren(...contractorInputs.map(input => input.section))
+$('period-select').addEventListener('change', () => {
+  $('posting').value = $('period-select').value
   invalidate()
 })
 
-async function readReceipt({file, property, memo}) {
-  const details = {file:file.name,property:property.value,memo:memo.value}
-  try {
-    return {...readContractor(await pdf(file)),...details}
-  } catch (error) {
-    throw new Error(file.name + ' · ' + error.message)
-  }
+async function readContractorInputs() {
+  const request = ++contractorRequest
+  loadingContractors = true
+  invalidate()
+  $('status').textContent = 'Reading contractor documents…'
+  const load = input => Promise.all([...$(input).files].map(async file=>{
+    try { return {document:extractContractor(await pdf(file),file.name)} }
+    catch (error) { return {issue:file.name+' · '+error.message} }
+  }))
+  const [files,receipts] = await Promise.all([load('contractor'),load('receipts')])
+  if (request!==contractorRequest) return
+  contractorIssues = [...files,...receipts].flatMap(item=>item.issue?[item.issue]:[])
+  paymentFiles = files.flatMap(item=>item.document?[item.document]:[])
+  receiptFiles = receipts.flatMap(item=>item.document?[item.document]:[])
+  const documents = combineContractorFiles(paymentFiles,receiptFiles,new Map())
+  contractorInputs.clear()
+  $('contractor-fields').replaceChildren(...documents.contractors.map(item=>{
+    const key = nameKey(item.payee)
+    const section = document.createElement('fieldset')
+    section.append(cell('legend',item.payee+' · '+format(item.amount)))
+    const control = contractorInputs.get(key)
+    if (control) {
+      section.append(cell('p','Uses the property selected for '+item.payee+'.'))
+    } else {
+      const label = cell('label','Contractor property')
+      const property = dropdown([['PFA','PFA'],['CON','CON']],'','Property for '+item.payee)
+      label.append(property)
+      contractorInputs.set(key,property)
+      section.append(label)
+    }
+    section.append(cell('p',item.receiptFile ? 'Payment receipt: '+item.receiptFile : 'Contractor file: '+item.file))
+    return section
+  }))
+  loadingContractors = false
+  $('status').textContent = [...contractorIssues,...documents.issues].join(' ')
+  invalidate()
 }
+for (const input of ['contractor','receipts']) $(input).addEventListener('change',readContractorInputs)
 
 function makeTable(drafts) {
   const table = document.createElement('table')
@@ -155,76 +191,63 @@ function showJournal(sheet) {
   $('journal-preview').hidden = false
 }
 
-$('form').addEventListener('submit',async event=>{
+$('form').addEventListener('submit', event=>{
   event.preventDefault()
-  if (!book || !$('sheet').value || !firstFile('gusto')) return
+  if (!payroll || $('period-select').value!==payroll.payDate || loadingContractors) return
   invalidate()
-  const runVersion = version
-  $('run').disabled = true
-  $('status').textContent = 'Reading payroll sources…'
-  try {
-    const working = readWorking(book.getWorksheet(Number($('sheet').value)))
-    const invoiceFile = firstFile('invoices')
-    const journalFiles = [...$('journals').files]
-    const options = {vendor:$('vendor').value.trim()}
-    const basis = $('basis').value
-    const accountingBook = $('book').value
-    const [gusto,contractors,prints,journals] = await Promise.all([
-      pdf(firstFile('gusto')).then(readGusto),
-      Promise.all(contractorInputs.map(readReceipt)),
-      invoiceFile ? pdf(invoiceFile).then(readInvoicePrint) : [],
-      Promise.all(journalFiles.map(async file=>{
-        try { return {file:file.name,...readJournal(await pdf(file))} }
-        catch (error) { return {file:file.name,error:error.message} }
-      }))
-    ])
-    if (runVersion!==version) return
-    const {drafts,issues,employeeIssues} = reconcile(working,gusto,contractors,prints,options)
-    const unmapped = [...new Set(drafts.map(draft => draft.property)
-      .filter(property => property && !invoiceProperties.includes(property)))]
-    if (unmapped.length) issues.push('No ResMan invoice export is configured for ' + unmapped.join(', ') + '.')
-    if (!issues.length) {
-      for (const sheet of invoiceSheets(drafts,gusto,options.vendor,working.description)) {
-        addDownload('Download ' + sheet.filename.split('-')[1] + ' invoices',sheet)
-      }
+  const selections = new Map([...allocationInputs].map(([key,inputs])=>[key,{
+    allocation:inputs.allocation.value,gl:inputs.gl.value
+  }]))
+  const postingDate = $('posting').value
+  const gusto = {...payroll,postingDate}
+  const working = workingSheet(payroll,selections,postingDate)
+  const properties = new Map([...contractorInputs].map(([key,input])=>[key,input.value]))
+  const documents = combineContractorFiles(paymentFiles,receiptFiles,properties)
+  const vendor = $('vendor').value.trim()
+  const {drafts,issues,employeeIssues} = reconcile(working,gusto,documents.contractors,[],{vendor})
+  issues.push(...contractorIssues,...documents.issues)
+  $('journal-preview').hidden = true
+  if (!employeeIssues.length) {
+    if (documents.contractors.length) working.sheet.additionalSheets = [{
+      name:'Contractor working',
+      headers:['Payee','Payment Date','Property','Amount','Source File','Matched Payment Receipt'],
+      dateColumns:[2],moneyColumns:[4],
+      rows:documents.contractors.map(item=>[item.payee,item.date,item.property || 'Pending',item.amount/100,item.file,item.receiptFile])
+    }]
+    addDownload('Payroll Working Sheet (.xlsx)',working.sheet)
+    try {
+      const journal = journalSheet(gusto,'Accrual',$('book').value)
+      showJournal(journal)
+      addDownload('JMB 0801 General Entry (.xlsx)',journal)
+    } catch (error) { issues.push(error.message) }
+    if ($('remember').checked) {
+      try {
+        const previous = JSON.parse(localStorage.getItem(storageKey)) || {}
+        localStorage.setItem(storageKey,JSON.stringify({...previous,...Object.fromEntries(selections)}))
+      } catch { issues.push('Unable to remember the allocations in this browser.') }
     }
-    $('journal-preview').hidden = true
-    if (!employeeIssues.length) {
-      if (!basis) issues.push('Select Cash or Accrual and reconcile again to export the JMB 0801 journal entry.')
-      else {
-        try {
-          const sheet = journalSheet(gusto,basis,accountingBook)
-          showJournal(sheet)
-          addDownload('Download JMB 0801 journal entry',sheet)
-        } catch (error) {
-          issues.push(error.message)
-        }
-      }
-    }
-    $('result').hidden = false
-    $('period').textContent = 'Gusto pay date '+gusto.payDate+' · '+$('sheet').selectedOptions[0].text
-    $('metrics').replaceChildren(...[
-      ['Gusto net pay',gusto.net],['Workbook tax allocation',working.totalTax],
-      ['Gusto employer cost',gusto.employerCost],['Employee draft difference',sum(working.lines)-gusto.employerCost]
-    ].map(([label,value])=>{
-      const tile = cell('div','')
-      tile.className = 'stat'
-      tile.append(cell('strong',format(value)),cell('span',label))
-      return tile
-    }))
-    $('issues').replaceChildren(...issues.map(issue=>cell('li',issue)))
-    $('table').replaceChildren(makeTable(drafts))
-    $('refs').hidden = !journals.length
-    $('references').replaceChildren(...journals.map(item=>cell('li',item.file+' · '+(item.error ||
-      [item.date,format(item.debit)+' debit',format(item.credit)+' credit',item.debit===item.credit?'Balanced':'Out of balance',
-        item.date===gusto.payDate?'Reference only':'Different date · reference only'].join(' · ')))))
-    $('status').textContent = issues.length ? 'Review the notes below for any pending exports.' : 'Payroll reconciled.'
-  } catch (error) {
-    if (runVersion===version) $('status').textContent = error.message
-  } finally {
-    if (runVersion===version) $('run').disabled = false
   }
+  if (!issues.length) {
+    for (const sheet of invoiceSheets(drafts,gusto,vendor,working.description)) {
+      addDownload(sheet.filename.split('-')[1]+' ResMan invoices (.xlsx)',sheet)
+    }
+  }
+  if (!$('downloads').children.length) $('export-status').textContent = 'Resolve the items above to enable downloads.'
+  $('result').hidden = false
+  $('period').textContent = working.description+' · Accounting date '+postingDate
+  $('issues').replaceChildren(...issues.map(issue=>cell('li',issue)))
+  $('table').replaceChildren(makeTable(drafts))
+  $('metrics').replaceChildren(...[
+    ['Gusto net pay',gusto.net],['Payroll taxes',working.totalTax],
+    ['Gusto employer cost',gusto.employerCost],['Allocation difference',sum(working.lines)-gusto.employerCost]
+  ].map(([label,value])=>{
+    const tile = cell('div','')
+    tile.className = 'stat'
+    tile.append(cell('strong',format(value)),cell('span',label))
+    return tile
+  }))
+  $('status').textContent = issues.length ? 'Review the items below before exporting.' : 'Payroll reconciled.'
 })
 
-document.getElementById('open-sop').addEventListener('click', () => document.getElementById('sop').showModal())
-document.getElementById('close-sop').addEventListener('click', () => document.getElementById('sop').close())
+$('open-sop').addEventListener('click', () => $('sop').showModal())
+$('close-sop').addEventListener('click', () => $('sop').close())

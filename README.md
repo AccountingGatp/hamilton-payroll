@@ -1,20 +1,12 @@
 # Hamilton Payroll
 
-Upload the calculated Hamilton Payroll Working workbook and the Gusto Payroll Journal PDF. Choose the worksheet for the report's pay date. The tool reconciles the workbook checks and allocations to Gusto and prepares separate ResMan template-shaped Excel workbooks.
+Upload one Gusto Payroll Summary PDF, plus multiple contractor payment PDFs and receipts when available. Select the payroll period read from the Gusto report, then confirm the vendor, accounting date, employee property splits and expense accounts. Allocations can be remembered in the current browser at the user's option. Payroll source documents are processed in the browser.
 
-| Output | Property or account | Source |
-| --- | --- | --- |
-| Journal entry | JMB 0801 (JMBGroup) | Gusto net pay and employer cost less net pay |
-| Payroll bills | PFA and CON | Reconciled property allocations and expense GLs from the workbook |
-| Optional contractor bills | PFA or CON | Each uploaded contractor receipt and its selected property |
+The Working Sheet applies the validated check less bonus, share of regular pay, employee plus employer tax, and property allocation formulas. Supported allocations are 100% CON, 100% PFA and a 50/50 split. The report must tie from employee pay and tax lines to the printed payroll totals. Bonus/commission, materially different report layouts, unsupported deductions and fractional-cent splits require review.
 
-For the JMB journal choose **Cash** or **Accrual** and enter the accounting book if required by your ResMan setup. Debit GL 67000 for wages and GL 67465 for payroll taxes. Credit bank GL 10081 separately for net pay and payroll taxes. The journal template has no property column. Use the JMBGroup property context in ResMan.
+Contractor Files and Payment Receipts accept the previously supplied Gusto contractor payment PDF layout. The app matches payee, payment date and amount across the two input groups. A match produces one contractor draft. Confirm the property before downloading invoices.
 
-For invoices, the vendor defaults to JMB Management LLC. The invoice, accounting and due dates use the pay date. Invoice amounts are shown as positive bills with maintenance GL 67430, leasing or manager GL 67400, and payroll tax GL 67465. Optional contractor bills use GL 67525 and require a property code for each receipt. The invoice template has no credit GL column.
-
-You can supply an optional InvoicePrint PDF to compare property totals and journal PDFs for reference. Unrecognized property mappings, duplicate contractor receipts and other invoice issues block the invoice files. An employee reconciliation issue blocks both output types. An invoice-only issue does not block a balanced payroll journal. Review the files in ResMan before posting. This tool does not connect to or post in ResMan.
-
-The app reads the saved formula results in the workbook. Recalculate and save it in Excel after updating the payroll period. Bonuses, unrecognized roles, fractional-cent allocations and mismatches are surfaced for review before export.
+The Downloads section provides the Working Sheet, the JMB 0801 Accrual General Entry, and separate PFA and CON ResMan invoice files when applicable. The invoice and due dates use the Gusto payday. The selected accounting date applies to the journal date and invoice accounting date. The journal uses JMBGroup in ResMan, as its template has no property column. The app does not connect to or post in ResMan.
 
 ## Deploy on Vercel from GitHub
 
